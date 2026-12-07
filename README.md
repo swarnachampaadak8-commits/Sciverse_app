@@ -1,26 +1,30 @@
-# SciVerse Learning Lab — Free Deployment Package
+async function askGeminiTutor(question) {
+  let apiKey = AQ.Ab8RN6JIy8XIa0Ao7oDzHlnN66whlbFAq1uQxt8GrnG5qmg7wQlocalStorage.getItem('sciverse_gemini_key');
+    localStorage.setItem('sciverse_gemini_key', apiKey);
+  }
 
-This folder is ready to deploy for free on **Vercel** or **Cloudflare Pages** so your Gemini API key stays hidden on the server and every student can ask unlimited questions without entering a key.
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{
+          parts: [{
+            text: `You are the SciVerse Science Tutor. Answer clearly for a student:\n\n${question}`
+          }]
+        }]
+      })
+    }
+  );
 
-## Files Included
-- `index.html` — Complete SciVerse web app (Physics, Chemistry, Biology, 30+ unlimited topics, simulators, quizzes, and AI Tutor calling `/api/ask`).
-- `api/ask.js` — Serverless backend for **Vercel** (includes per-IP rate limiting).
-- `functions/api/ask.js` — Serverless backend for **Cloudflare Pages**.
+  const data = await res.json();
+  if (!res.ok) {
+    if (res.status === 400 || res.status === 403) {
+      localStorage.removeItem('sciverse_gemini_key');
+    }
+    throw new Error(data.error?.message || 'Could not reach Google Gemini.');
+  }
 
----
-
-## Option A: Deploy to Vercel (Free)
-1. Unzip this folder and upload it to a **GitHub** repository (or use Vercel CLI: `npx vercel`).
-2. In **Vercel Dashboard** → **Add New Project** → import your repo (leave Build Command empty, Output Directory `.`).
-3. Go to **Project Settings → Environment Variables** and add:
-   - **Name:** `GEMINI_API_KEY`
-   - **Value:** your Gemini API key from Google AI Studio
-4. Click **Deploy** (or **Redeploy**). Your public link is ready to share with students!
-
-## Option B: Deploy to Cloudflare Pages (Free, Unlimited Bandwidth)
-1. Upload this folder to **GitHub** (or upload directly in **Cloudflare Dashboard → Workers & Pages → Create → Pages**).
-2. Set **Build output directory** to `.` (leave Build command blank).
-3. Go to **Settings → Variables and Secrets** and add:
-   - **Name:** `GEMINI_API_KEY`
-   - **Value:** your Gemini API key from Google AI Studio
-4. Redeploy and share your `*.pages.dev` link!
+  return data.candidates?.[0]?.content?.parts?.[0]?.text || 'No answer returned.';
+}
