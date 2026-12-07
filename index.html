@@ -1772,9 +1772,9 @@
       // Try live /api/ask backend first for rich AI-generated lesson
       try {
         const prompt = `Create a concise student lesson for "${topicName}" in ${branchLabel}. Return ONLY valid JSON with keys: "tagline" (max 10 words), "theory" (2-3 clear sentences), "formula" (key equation or rule), "example1" (1 sentence), "example2" (1 sentence).`;
-        const res = await fetch('/api/ask', {
+        const res = await fetch('https://script.google.com/macros/s/AKfycbxje0J_4viL86TixctjZDDToCw3t-UIlY4pp7SokQaawAWkOD2ypb6FQwu4_XZ58zOOvQ/exec', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }] })
         });
         if (res.ok) {
@@ -2021,7 +2021,7 @@
         return `Hello! Ask me any science formula (like "kinetic energy formula", "Ohm's law", "pH formula", or "density") or any topic in Physics, Chemistry, or Biology.`;
       }
 
-      return `I don't have a built-in answer for "${query}" yet. Paste a Gemini API key in the bar above and click Connect to get live AI answers for any question—or try asking about specific formulas (kinetic energy, Ohm's law, density, pH, ideal gas law) or any of our 30 science topics.`;
+      return `I don't have a built-in answer for "${query}" yet. The live AI server is not responding yet (check GEMINI_API_KEY in Vercel Settings and Redeploy). Meanwhile, try asking about specific formulas (kinetic energy, Ohm's law, density, pH, ideal gas law) or any of our 30 science topics.`;
     }
 
     async function callLiveGeminiTutor(userText) {
@@ -2035,9 +2035,9 @@
           parts: [{ text: m.text }]
         }));
 
-      const res = await fetch('/api/ask', {
+      const res = await fetch('https://script.google.com/macros/s/AKfycbxje0J_4viL86TixctjZDDToCw3t-UIlY4pp7SokQaawAWkOD2ypb6FQwu4_XZ58zOOvQ/exec', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: systemPrompt }] },
           contents
