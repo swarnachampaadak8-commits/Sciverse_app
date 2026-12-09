@@ -1,18 +1,47 @@
 {
+  "id": "/",
   "name": "SciVerse Learning Lab",
   "short_name": "SciVerse",
   "description": "Interactive Physics, Chemistry & Biology Learning Lab with 100+ Simulators, NCERT/JEE/NEET Topics, AI Tutor & Quizzes.",
-  "start_url": "./index.html",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#020617",
   "theme_color": "#0f172a",
   "orientation": "portrait",
+  "lang": "en",
+  "dir": "ltr",
+  "categories": [
+    "education"
+  ],
   "icons": [
     {
       "src": "sciverse-icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "sciverse-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "screenshot-mobile.png",
+      "sizes": "540x960",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "SciVerse Mobile Learning Lab"
+    },
+    {
+      "src": "screenshot-desktop.png",
+      "sizes": "1280x720",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "SciVerse Desktop & Tablet View"
     }
   ]
 }
