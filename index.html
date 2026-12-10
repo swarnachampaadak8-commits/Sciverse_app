@@ -10,7 +10,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>try{if(localStorage.getItem('sciverse_onboard_done')==='1'){document.documentElement.classList.add('onboard-done');}}catch(_){}</script>
   <style>
+    .onboard-done #welcomeOverlay { display: none !important; }
     body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
     .chat-scroll::-webkit-scrollbar { width: 6px; }
     .chat-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
@@ -634,6 +636,27 @@
         <button type="submit" id="createSimSubmitBtn" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition disabled:opacity-50">Create &amp; Run AI Simulation</button>
       </form>
     </div>
+
+  <!-- SHARE / SAVE SCORECARD MODAL -->
+  <div id="shareCardModal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl p-5 w-full max-w-md space-y-3.5 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-white">🖼️ SciVerse Scorecard</h3>
+        <button type="button" id="closeShareCardBtn" class="text-slate-400 hover:text-white text-base px-2 py-1 rounded-lg">✕</button>
+      </div>
+      <div class="rounded-xl overflow-hidden border border-slate-700 bg-slate-950">
+        <img id="shareCardPreviewImg" src="" alt="SciVerse Scorecard Preview" class="w-full h-auto block" />
+      </div>
+      <p id="shareCardStatus" class="text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-3 py-2"></p>
+      <div class="grid grid-cols-2 gap-2">
+        <a id="shareModalDownloadLink" href="#" download="sciverse-scorecard.png" class="py-2.5 px-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold text-center transition flex items-center justify-center gap-1.5">📥 Download PNG</a>
+        <a id="shareModalWhatsappLink" href="https://api.whatsapp.com/send" target="_blank" rel="noopener noreferrer" class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold text-center transition flex items-center justify-center gap-1.5">💬 WhatsApp</a>
+        <button type="button" id="shareModalNativeBtn" class="py-2.5 px-3 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold transition flex items-center justify-center gap-1.5">📲 Share Image</button>
+        <button type="button" id="shareModalCopyBtn" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition flex items-center justify-center gap-1.5">📋 Copy Text</button>
+      </div>
+      <p class="text-[11px] text-slate-400 text-center">Tip: On Android/iOS you can also press &amp; hold the image above to save or share directly.</p>
+    </div>
+  </div>
   </div>
 
   <script>
@@ -742,12 +765,28 @@
       const stepLabels = ['Welcome', 'Feature 1 of 3', 'Feature 2 of 3', 'Feature 3 of 3'];
 
       function finishOnboarding() {
+        try {
+          localStorage.setItem('sciverse_onboard_done', '1');
+          sessionStorage.setItem('sciverse_onboard_done', '1');
+        } catch (_) {}
         welcomeOverlay.classList.add('opacity-0', 'pointer-events-none');
         setTimeout(() => {
           welcomeActive = false;
           welcomeOverlay.classList.add('hidden');
         }, 450);
       }
+
+      try {
+        if (
+          localStorage.getItem('sciverse_onboard_done') === '1' ||
+          sessionStorage.getItem('sciverse_onboard_done') === '1' ||
+          localStorage.getItem('sciverse_active_tab') ||
+          sessionStorage.getItem('sciverse_active_tab')
+        ) {
+          welcomeActive = false;
+          welcomeOverlay.classList.add('hidden');
+        }
+      } catch (_) {}
 
       function renderOnboardStep() {
         document.querySelectorAll('.onboard-screen').forEach((el, idx) => {
@@ -792,38 +831,47 @@
       // OWNER SETUP: Paste your Google Gemini API key below ONCE.
       // No one else will ever need to enter a key.
       // ============================================================
-      const GEMINI_API_KEY = 'AQ.Ab8RN6JIy8XIa0Ao7oDzHlnN66whlbFAq1uQxt8GrnG5qmg7wQ';
-      const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'];
+      const GEMINI_API_KEY = 'AQ.Ab8RN6JZQfeM8QjzTMvf62dcTVSVQrea8Jd-SQ_ZouQEYqWJXA';
+      const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.1-flash-lite', 'gemini-3-flash-preview'];
 
-      async function callGeminiWithFallback(parts, apiKey) {
+      async function callGeminiWithFallback(parts, apiKey, maxTokens, timeoutMs) {
         let lastErr = 'AI Tutor is temporarily busy.';
+        const tokLimit = maxTokens || 650;
+        const tMs = timeoutMs || 8000;
         for (let m = 0; m < GEMINI_MODELS.length; m++) {
           const model = GEMINI_MODELS[m];
-          const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-          const timer = ctrl ? setTimeout(() => ctrl.abort(), 4000) : null;
-          try {
-            const res = await fetch(
-              'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent',
-              {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  'x-goog-api-key': apiKey
-                },
-                body: JSON.stringify({ contents: [{ parts: parts }] }),
-                signal: ctrl ? ctrl.signal : undefined
+          for (let attempt = 0; attempt < 2; attempt++) {
+            const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            const timer = ctrl ? setTimeout(() => ctrl.abort(), tMs) : null;
+            try {
+              const genCfg = attempt === 0
+                ? { temperature: 0.5, maxOutputTokens: tokLimit, thinkingConfig: { thinkingBudget: 0 } }
+                : { temperature: 0.5, maxOutputTokens: tokLimit };
+              const res = await fetch(
+                'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent',
+                {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'x-goog-api-key': apiKey
+                  },
+                  body: JSON.stringify({ contents: [{ parts: parts }], generationConfig: genCfg }),
+                  signal: ctrl ? ctrl.signal : undefined
+                }
+              );
+              if (timer) clearTimeout(timer);
+              const data = await res.json().catch(() => ({}));
+              if (res.ok) {
+                const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (text) return { ok: true, text: text };
               }
-            );
-            if (timer) clearTimeout(timer);
-            const data = await res.json().catch(() => ({}));
-            if (res.ok) {
-              const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-              if (text) return { ok: true, text: text };
+              lastErr = data.error?.message || ('HTTP ' + res.status);
+              if (res.status !== 400 || attempt === 1) break;
+            } catch (err) {
+              if (timer) clearTimeout(timer);
+              lastErr = err.name === 'AbortError' ? 'Request timed out' : err.message;
+              break;
             }
-            lastErr = data.error?.message || ('HTTP ' + res.status);
-          } catch (err) {
-            if (timer) clearTimeout(timer);
-            lastErr = err.name === 'AbortError' ? 'Request timed out' : err.message;
           }
         }
         return { ok: false, error: lastErr };
@@ -846,6 +894,44 @@
         }
       }
 
+      async function fetchTopicImages(title) {
+        const clean = title.trim();
+        const qEnc = encodeURIComponent(clean);
+        const urls = [];
+        try {
+          const wpUrl = 'https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=' + qEnc + '&gsrlimit=8&prop=pageimages&piprop=thumbnail&pithumbsize=520&format=json&origin=*';
+          const cmUrl = 'https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrlimit=8&gsrsearch=' + qEnc + '&prop=imageinfo&iiprop=url|mime&iiurlwidth=520&format=json&origin=*';
+          const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          const timer = ctrl ? setTimeout(() => ctrl.abort(), 5000) : null;
+          const [wpRes, cmRes] = await Promise.all([
+            fetch(wpUrl, { signal: ctrl ? ctrl.signal : undefined }).catch(() => null),
+            fetch(cmUrl, { signal: ctrl ? ctrl.signal : undefined }).catch(() => null)
+          ]);
+          if (timer) clearTimeout(timer);
+          if (wpRes && wpRes.ok) {
+            const wpData = await wpRes.json().catch(() => ({}));
+            const pages = wpData.query && wpData.query.pages ? Object.values(wpData.query.pages) : [];
+            pages.forEach(p => {
+              if (p.thumbnail && p.thumbnail.source && !urls.includes(p.thumbnail.source)) {
+                urls.push(p.thumbnail.source);
+              }
+            });
+          }
+          if (cmRes && cmRes.ok) {
+            const cmData = await cmRes.json().catch(() => ({}));
+            const pages = cmData.query && cmData.query.pages ? Object.values(cmData.query.pages) : [];
+            pages.forEach(p => {
+              const info = p.imageinfo && p.imageinfo[0];
+              const src = info && (info.thumburl || info.url);
+              if (src && /^image\/(jpeg|png|webp|svg)/i.test(info.mime || 'image/jpeg') && !urls.includes(src)) {
+                urls.push(src);
+              }
+            });
+          }
+        } catch (_) {}
+        return urls.slice(0, 5);
+      }
+
       function loadSaved(key, fallback) {
         try {
           const raw = localStorage.getItem(key);
@@ -860,7 +946,13 @@
       const tabBtns = document.querySelectorAll('.tab-btn');
       const tabPanels = document.querySelectorAll('.tab-panel');
       function switchTab(name) {
-        try { sessionStorage.setItem('sciverse_active_tab', name); } catch (_) {}
+        try {
+          sessionStorage.setItem('sciverse_active_tab', name);
+          localStorage.setItem('sciverse_active_tab', name);
+          localStorage.setItem('sciverse_onboard_done', '1');
+          document.documentElement.classList.add('onboard-done');
+          if (history.replaceState) history.replaceState(null, '', '#' + name);
+        } catch (_) {}
         tabBtns.forEach(btn => {
           const active = btn.dataset.tab === name;
           btn.className = active
@@ -1115,13 +1207,26 @@
         document.getElementById('detailDesc').innerHTML = formatLessonHtml(topic.desc);
 
         const wrap = document.getElementById('detailSvgWrap');
-        if (Array.isArray(topic.gallerySvgs) && topic.gallerySvgs.length > 0) {
-          wrap.className = 'grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[340px] overflow-y-auto pr-1 chat-scroll';
-          wrap.innerHTML = topic.gallerySvgs.map((svg, idx) =>
-            '<div class="bg-slate-900 border border-slate-800 rounded-xl p-2 flex flex-col items-center">' +
-            sanitizeSvg(svg) +
-            '<span class="text-[10px] text-slate-400 mt-1">Figure ' + (idx + 1) + '</span></div>'
-          ).join('');
+        const hasImgs = Array.isArray(topic.galleryImgs) && topic.galleryImgs.length > 0;
+        const hasSvgs = Array.isArray(topic.gallerySvgs) && topic.gallerySvgs.length > 0;
+        if (hasImgs || hasSvgs) {
+          wrap.className = 'grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[360px] overflow-y-auto pr-1 chat-scroll';
+          let htmlCards = '';
+          if (hasImgs) {
+            htmlCards += topic.galleryImgs.map((src, idx) =>
+              '<div class="bg-slate-900 border border-slate-800 rounded-xl p-2 flex flex-col items-center">' +
+              '<img src="' + String(src).replace(/"/g, '&quot;') + '" alt="' + topic.title.replace(/"/g, '') + ' picture ' + (idx + 1) + '" class="w-full h-28 object-contain rounded-lg bg-slate-950" loading="lazy" />' +
+              '<span class="text-[10px] text-sky-300 mt-1">📷 Picture ' + (idx + 1) + '</span></div>'
+            ).join('');
+          }
+          if (hasSvgs) {
+            htmlCards += topic.gallerySvgs.map((svg, idx) =>
+              '<div class="bg-slate-900 border border-slate-800 rounded-xl p-2 flex flex-col items-center">' +
+              sanitizeSvg(svg) +
+              '<span class="text-[10px] text-slate-400 mt-1">🔬 Diagram ' + (idx + 1) + '</span></div>'
+            ).join('');
+          }
+          wrap.innerHTML = htmlCards;
         } else {
           wrap.className = 'w-full flex justify-center';
           wrap.innerHTML = topic.svgHtml ? sanitizeSvg(topic.svgHtml) : generateTopicSvg(topic);
@@ -1258,62 +1363,122 @@
       async function generateAiTopicLesson(subject, title, userFormula) {
         const fallbackSim = inferSimLocally(title);
         const apiKey = GEMINI_API_KEY && GEMINI_API_KEY !== 'PASTE_YOUR_GEMINI_API_KEY_HERE' ? GEMINI_API_KEY.trim() : '';
+
+        function buildLongFallbackDesc(wikiInfo) {
+          const wikiSummary = wikiInfo && wikiInfo.extract ? wikiInfo.extract : (fallbackSim.desc || title);
+          return [
+            '📌 Core Definition & Deep Concept',
+            '• 🎯 ' + wikiSummary,
+            '• 🔬 ' + title + ' is a core ' + subject + ' concept studied across NCERT, Boards, and competitive exams.',
+            '• ⚡ Understanding how ' + (fallbackSim.l1 || 'primary input') + ' and ' + (fallbackSim.l2 || 'secondary factor') + ' interact is key to mastering this process.',
+            '⚙️ Step-by-Step Mechanism & How It Works',
+            '• 1️⃣ Initial Stage: The system sets up the baseline gradient or driving force (' + (fallbackSim.l1 || 'input') + ').',
+            '• 2️⃣ Active Transfer / Reaction: Molecules, charges, or energy move across the boundary to restore balance.',
+            '• 3️⃣ Regulation & Control: Changing ' + (fallbackSim.l2 || 'intensity') + ' directly shifts the rate and efficiency.',
+            '• 4️⃣ Final Equilibrium: The output stabilizes and can be measured using the live simulator below.',
+            '🔤 Important Abbreviations, Symbols & Units',
+            '• 📐 SI = International System of Units (standard measurement scale)',
+            '• 🧪 Conc. = Concentration (mol/L or mg/dL)',
+            '• 📊 Δ = Change or difference in a physical/chemical quantity',
+            '• 🧬 NCERT = National Council of Educational Research and Training',
+            '🌍 Real-World Applications',
+            '• 🚀 Used in modern medical, industrial, and laboratory systems.',
+            '• 🏥 Helps solve real-life diagnostic, engineering, and environmental problems.',
+            '💡 Exam Tips & Key Takeaways',
+            '• ✅ Focus on cause-and-effect: test extreme values in the interactive simulator below.',
+            '• 🏆 Remember the core formula and units for quick MCQ elimination.'
+          ].join('\n');
+        }
+
         if (!apiKey) {
+          const [realImgs, wikiInfo] = await Promise.all([fetchTopicImages(title), fetchWikiTopic(title)]);
           return {
             formula: userFormula || 'Key Concept',
-            desc: '📌 Definition & Overview\n• ' + (fallbackSim.desc || title) + '\n💡 Tip: AI Tutor key is required for full detailed notes.',
+            desc: buildLongFallbackDesc(wikiInfo),
             simCfg: fallbackSim,
+            galleryImgs: realImgs,
             gallerySvgs: buildFallbackGallery({ subject: subject, title: title, formula: userFormula || 'Concept' })
           };
         }
+
         try {
           const prompt = [
-            'Create a comprehensive, in-depth ' + subject + ' study guide AND 6 distinct labeled SVG diagrams for: "' + title + '".',
+            'Write a VERY LONG, COMPREHENSIVE, ATTRACTIVE ' + subject + ' study guide AND 1 clean labeled SVG diagram for: "' + title + '".',
+            'IMPORTANT: Write at least 22 to 26 detailed, informative bullet points across the 6 sections below. Include emoji stickers on every bullet, clear abbreviations/acronyms, SI units, clinical/real-world examples, and exam tips.',
             'Reply in this EXACT plain format (NO markdown **bold** or ``` code fences):',
-            'FORMULA: <the key scientific formula or core rule>',
+            'FORMULA: <the key scientific formula, equation, or core rule>',
             'DESC_START',
-            '📌 Core Definition & Concept',
-            '• <detailed bullet 1 with emoji sticker>',
-            '• <detailed bullet 2 with emoji sticker>',
-            '⚙️ Mechanism / How It Works (Step-by-Step)',
-            '• <step 1 with sticker>',
-            '• <step 2 with sticker>',
-            '• <step 3 with sticker>',
-            '🔤 Key Abbreviations & Symbols',
-            '• <abbreviation/symbol 1 = meaning>',
-            '• <abbreviation/symbol 2 = meaning>',
-            '• <abbreviation/symbol 3 = meaning>',
-            '🌍 Real-World Applications & Examples',
-            '• <example 1 with sticker>',
-            '• <example 2 with sticker>',
-            '💡 Exam Tips & Key Takeaways',
-            '• <tip 1>',
-            '• <tip 2>',
+            '📌 Core Definition & Deep Concept',
+            '• 🎯 <detailed explanation 1 (2 sentences)>',
+            '• 🔬 <detailed explanation 2 (2 sentences)>',
+            '• ⚡ <key principle / law involved>',
+            '• 📘 <historical or foundational significance>',
+            '⚙️ Step-by-Step Mechanism & How It Works',
+            '• 1️⃣ <detailed step 1>',
+            '• 2️⃣ <detailed step 2>',
+            '• 3️⃣ <detailed step 3>',
+            '• 4️⃣ <detailed step 4>',
+            '• 5️⃣ <detailed step 5 / final outcome>',
+            '🔤 Important Abbreviations, Symbols & Units',
+            '• 📐 <abbr/symbol 1 = full form & unit>',
+            '• 🧪 <abbr/symbol 2 = full form & unit>',
+            '• 📊 <abbr/symbol 3 = full form & unit>',
+            '• 🧬 <abbr/symbol 4 = full form & meaning>',
+            '• 💡 <abbr/symbol 5 = full form & meaning>',
+            '🌍 Real-World & Clinical Applications',
+            '• 🏥 <application 1 with detailed example>',
+            '• 🚀 <application 2 with detailed example>',
+            '• 🌱 <application 3 with detailed example>',
+            '• 🔬 <application 4 / laboratory or medical use>',
+            '💡 NCERT / JEE / NEET Exam Tips & Common Mistakes',
+            '• ✅ <high-yield exam point 1>',
+            '• ✅ <high-yield exam point 2>',
+            '• ⚠️ <common mistake students make & how to avoid it>',
+            '• 🏆 <quick memory trick / mnemonic>',
             'DESC_END',
             'L1: <Simulator Slider 1 label>',
             'L2: <Simulator Slider 2 label>',
-            'Provide 6 DIFFERENT <svg viewBox="0 0 680 360" class="w-full h-full"> diagrams illustrating 6 different aspects/views of ' + title + ' (with <rect x="0" y="0" width="680" height="360" fill="#020617"/>, clear <text> labels, and data-anim="flow-h" or "pulse" or "glow" on moving <g> groups).'
+            'Provide 1 clean <svg viewBox="0 0 680 360" class="w-full h-full"> diagram for ' + title + ' (with <rect x="0" y="0" width="680" height="360" fill="#020617"/>, clear <text> labels, and data-anim="flow-h" or "pulse" on moving <g> groups).'
           ].join('\n');
 
-          const result = await callGeminiWithFallback([{ text: prompt }], apiKey);
+          const [result, realImgs, wikiInfo] = await Promise.all([
+            callGeminiWithFallback([{ text: prompt }], apiKey, 2000, 18000),
+            fetchTopicImages(title),
+            fetchWikiTopic(title)
+          ]);
+
           if (!result.ok) {
             return {
               formula: userFormula || 'Key Concept',
-              desc: fallbackSim.desc,
+              desc: buildLongFallbackDesc(wikiInfo),
               simCfg: fallbackSim,
+              galleryImgs: realImgs,
               gallerySvgs: buildFallbackGallery({ subject: subject, title: title, formula: userFormula || 'Concept' })
             };
           }
+
           const raw = result.text.replace(/```[a-z]*|```/gi, '').trim();
           const fMatch = raw.match(/FORMULA:\s*(.+)/i);
-          const dMatch = raw.match(/DESC_START([\s\S]*?)DESC_END/i);
+          let dMatch = raw.match(/DESC_START([\s\S]*?)DESC_END/i);
+          if (!dMatch) {
+            dMatch = raw.match(/DESC_START([\s\S]*?)(?=L1:|<svg|$)/i);
+          }
           const l1Match = raw.match(/L1:\s*(.+)/i);
           const l2Match = raw.match(/L2:\s*(.+)/i);
           const allSvgs = raw.match(/<svg[\s\S]*?<\/svg>/gi) || [];
           const cleanSvgs = allSvgs.map(sanitizeSvg);
 
           const finalFormula = userFormula || (fMatch && fMatch[1].trim()) || 'Key Concept';
-          const finalDesc = (dMatch && dMatch[1].trim()) || fallbackSim.desc;
+          let finalDesc = dMatch && dMatch[1] ? dMatch[1].trim() : '';
+          if (!finalDesc || finalDesc.length < 180) {
+            const stripped = raw
+              .replace(/FORMULA:.*\n?/gi, '')
+              .replace(/L[12]:.*\n?/gi, '')
+              .replace(/<svg[\s\S]*?<\/svg>/gi, '')
+              .replace(/DESC_START|DESC_END/gi, '')
+              .trim();
+            finalDesc = stripped.length > 180 ? stripped : buildLongFallbackDesc(wikiInfo);
+          }
 
           const gallery = cleanSvgs.slice(0, 6);
           while (gallery.length < 6) {
@@ -1335,13 +1500,16 @@
             formula: finalFormula,
             desc: finalDesc,
             simCfg: simCfg,
+            galleryImgs: realImgs,
             gallerySvgs: gallery
           };
         } catch (_) {
+          const [realImgs, wikiInfo] = await Promise.all([fetchTopicImages(title), fetchWikiTopic(title)]);
           return {
             formula: userFormula || 'Key Concept',
-            desc: fallbackSim.desc,
+            desc: buildLongFallbackDesc(wikiInfo),
             simCfg: fallbackSim,
+            galleryImgs: realImgs,
             gallerySvgs: buildFallbackGallery({ subject: subject, title: title, formula: userFormula || 'Concept' })
           };
         }
@@ -1387,6 +1555,7 @@
           model: aiCfg.model || model,
           simId: simId,
           svgHtml: aiCfg.svgHtml || '',
+          galleryImgs: lesson.galleryImgs || [],
           gallerySvgs: lesson.gallerySvgs || []
         };
         customTopics = customTopics.filter(item => item.title.toLowerCase() !== title.toLowerCase());
@@ -1401,6 +1570,7 @@
         document.getElementById('exploreForm').reset();
         if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Create Topic with AI Tutor'; }
         exploreModal.classList.add('hidden');
+        document.getElementById('topicDetailCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
 
       // Unlimited Simulators Engine
@@ -3336,8 +3506,15 @@
         };
       }
 
-      micBtn.addEventListener('click', () => {
+      micBtn.addEventListener('click', e => {
+        if (e) { e.preventDefault(); e.stopPropagation(); }
         stopSpeaking();
+        try {
+          sessionStorage.setItem('sciverse_active_tab', 'tutor');
+          localStorage.setItem('sciverse_active_tab', 'tutor');
+          localStorage.setItem('sciverse_onboard_done', '1');
+          sessionStorage.setItem('sciverse_onboard_done', '1');
+        } catch (_) {}
         if (!recognition) {
           addMessage('Voice recognition is not supported in this browser. Try Chrome or Edge, or type your question.', false);
           return;
@@ -3457,7 +3634,7 @@
 
         try {
           const reqParts = [{
-            text: 'You are the SciVerse Science Tutor. Give a clear, accurate, student-friendly explanation in plain text.\n\nQuestion: ' + trimmed
+            text: 'You are the SciVerse Science Tutor. Give a fast, crisp, accurate explanation in 3-5 short bullet points (plain text, under 110 words unless asked for more).\n\nQuestion: ' + trimmed
           }];
           if (imgPayload) {
             reqParts.push({
@@ -3467,7 +3644,7 @@
               }
             });
           }
-          const result = await callGeminiWithFallback(reqParts, apiKey);
+          const result = await callGeminiWithFallback(reqParts, apiKey, 450);
           if (!result.ok) {
             replyBubble.textContent = 'AI Tutor Error: ' + result.error;
           } else {
@@ -3827,8 +4004,10 @@
         btn.textContent = '🔥 Streak Saved Locally';
       });
 
-      // === 3. 1-TAP WHATSAPP SHARE CARDS (PNG GENERATOR + WEB SHARE / WA.ME) ===
-      async function generateShareCardPng(badge, headline, subline, stats) {
+      // === 3. 1-TAP WHATSAPP SHARE CARDS (SYNC PNG GENERATOR + PREVIEW MODAL / WEB SHARE / WA.ME) ===
+      let activeShareState = { dataUrl: '', blobUrl: '', blob: null, file: null, filename: 'sciverse-card.png', text: '' };
+
+      function generateShareCardDataUrl(badge, headline, subline, stats) {
         const c = document.createElement('canvas');
         c.width = 800; c.height = 460;
         const g = c.getContext('2d');
@@ -3845,22 +4024,22 @@
         g.strokeRect(18, 18, 764, 424);
 
         g.fillStyle = '#38bdf8';
-        g.font = 'bold 20px Inter, sans-serif';
+        g.font = 'bold 20px system-ui, -apple-system, sans-serif';
         g.fillText('⚛️ SCIVERSE LEARNING LAB', 48, 66);
 
         g.fillStyle = '#fbbf24';
-        g.font = 'bold 18px Inter, sans-serif';
+        g.font = 'bold 18px system-ui, -apple-system, sans-serif';
         g.fillText(badge, 48, 110);
 
         g.fillStyle = '#ffffff';
-        g.font = 'bold 42px Inter, sans-serif';
-        g.fillText(headline.slice(0, 34), 48, 174);
+        g.font = 'bold 42px system-ui, -apple-system, sans-serif';
+        g.fillText(String(headline).slice(0, 34), 48, 174);
 
         g.fillStyle = '#cbd5e1';
-        g.font = '22px Inter, sans-serif';
-        g.fillText(subline.slice(0, 56), 48, 218);
+        g.font = '22px system-ui, -apple-system, sans-serif';
+        g.fillText(String(subline).slice(0, 56), 48, 218);
 
-        stats.slice(0, 3).forEach((st, idx) => {
+        (stats || []).slice(0, 3).forEach((st, idx) => {
           const bx = 48 + idx * 240;
           g.fillStyle = 'rgba(15,23,42,0.9)';
           g.fillRect(bx, 260, 222, 92);
@@ -3868,48 +4047,157 @@
           g.lineWidth = 2;
           g.strokeRect(bx, 260, 222, 92);
           g.fillStyle = '#94a3b8';
-          g.font = 'bold 14px Inter, sans-serif';
-          g.fillText(st.k.toUpperCase(), bx + 16, 290);
+          g.font = 'bold 14px system-ui, -apple-system, sans-serif';
+          g.fillText(String(st.k).toUpperCase(), bx + 16, 290);
           g.fillStyle = '#34d399';
-          g.font = 'bold 24px Inter, sans-serif';
+          g.font = 'bold 24px system-ui, -apple-system, sans-serif';
           g.fillText(String(st.v).slice(0, 15), bx + 16, 330);
         });
 
         g.fillStyle = '#94a3b8';
-        g.font = '16px Inter, sans-serif';
+        g.font = '16px system-ui, -apple-system, sans-serif';
         g.fillText('NCERT • JEE • NEET • Interactive Physics, Chemistry & Biology', 48, 408);
 
-        return new Promise(resolve => c.toBlob(resolve, 'image/png'));
+        return c.toDataURL('image/png');
       }
 
-      async function shareCardToWhatsApp(blob, filename, shareText, downloadOnly) {
-        if (!blob) return;
-        const file = new File([blob], filename, { type: 'image/png' });
-        if (!downloadOnly && navigator.canShare && navigator.canShare({ files: [file] })) {
+      function dataUrlToBlobSync(dataUrl) {
+        const parts = dataUrl.split(',');
+        const mimeMatch = parts[0].match(/:(.*?);/);
+        const mime = mimeMatch ? mimeMatch[1] : 'image/png';
+        const bin = atob(parts[1]);
+        const len = bin.length;
+        const arr = new Uint8Array(len);
+        for (let i = 0; i < len; i++) arr[i] = bin.charCodeAt(i);
+        return new Blob([arr], { type: mime });
+      }
+
+      function openShareCardModal(state, statusMsg) {
+        const modal = document.getElementById('shareCardModal');
+        const img = document.getElementById('shareCardPreviewImg');
+        const statusEl = document.getElementById('shareCardStatus');
+        const dlLink = document.getElementById('shareModalDownloadLink');
+        const waLink = document.getElementById('shareModalWhatsappLink');
+        const nativeBtn = document.getElementById('shareModalNativeBtn');
+        const copyBtn = document.getElementById('shareModalCopyBtn');
+
+        if (!modal) return;
+        img.src = state.dataUrl;
+        statusEl.textContent = statusMsg || '✅ Scorecard ready! Download PNG or share on WhatsApp below.';
+        dlLink.href = state.dataUrl;
+        dlLink.download = state.filename;
+        waLink.href = 'https://api.whatsapp.com/send?text=' + encodeURIComponent(state.text || 'Check out my SciVerse Learning Lab result!');
+        copyBtn.textContent = '📋 Copy Text';
+        if (nativeBtn) {
+          nativeBtn.classList.toggle('hidden', typeof navigator.share !== 'function');
+        }
+        modal.classList.remove('hidden');
+      }
+
+      function closeShareCardModal() {
+        const modal = document.getElementById('shareCardModal');
+        if (modal) modal.classList.add('hidden');
+      }
+
+      const closeShareCardBtn = document.getElementById('closeShareCardBtn');
+      if (closeShareCardBtn) closeShareCardBtn.addEventListener('click', closeShareCardModal);
+      const shareCardModalEl = document.getElementById('shareCardModal');
+      if (shareCardModalEl) {
+        shareCardModalEl.addEventListener('click', (e) => {
+          if (e.target === shareCardModalEl) closeShareCardModal();
+        });
+      }
+
+      const shareModalDownloadLink = document.getElementById('shareModalDownloadLink');
+      if (shareModalDownloadLink) {
+        shareModalDownloadLink.addEventListener('click', () => {
+          const statusEl = document.getElementById('shareCardStatus');
+          if (statusEl) statusEl.textContent = '📥 Download triggered! If your device blocks file downloads, press & hold the card image above to Save.';
+        });
+      }
+
+      const shareModalNativeBtn = document.getElementById('shareModalNativeBtn');
+      if (shareModalNativeBtn) {
+        shareModalNativeBtn.addEventListener('click', () => {
+          if (typeof navigator.share !== 'function') return;
+          const st = activeShareState;
+          if (st.file && navigator.canShare && navigator.canShare({ files: [st.file] })) {
+            navigator.share({ files: [st.file], title: 'SciVerse Learning Lab', text: st.text }).catch((err) => {
+              if (err && err.name === 'AbortError') return;
+              navigator.share({ title: 'SciVerse Learning Lab', text: st.text }).catch(() => {});
+            });
+          } else {
+            navigator.share({ title: 'SciVerse Learning Lab', text: st.text }).catch(() => {});
+          }
+        });
+      }
+
+      const shareModalCopyBtn = document.getElementById('shareModalCopyBtn');
+      if (shareModalCopyBtn) {
+        shareModalCopyBtn.addEventListener('click', () => {
+          const text = activeShareState.text || 'SciVerse Learning Lab';
+          const done = () => {
+            shareModalCopyBtn.textContent = '✅ Copied!';
+            setTimeout(() => { shareModalCopyBtn.textContent = '📋 Copy Text'; }, 2000);
+          };
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(done).catch(() => {
+              const ta = document.createElement('textarea');
+              ta.value = text;
+              document.body.appendChild(ta);
+              ta.select();
+              try { document.execCommand('copy'); done(); } catch (_) {}
+              ta.remove();
+            });
+          } else {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            try { document.execCommand('copy'); done(); } catch (_) {}
+            ta.remove();
+          }
+        });
+      }
+
+      function handleCardShareOrSave(badge, headline, subline, stats, filename, shareText, downloadOnly) {
+        const dataUrl = generateShareCardDataUrl(badge, headline, subline, stats);
+        const blob = dataUrlToBlobSync(dataUrl);
+        let file = null;
+        try {
+          file = new File([blob], filename, { type: 'image/png' });
+        } catch (_) {
+          file = null;
+        }
+        if (activeShareState.blobUrl) {
+          try { URL.revokeObjectURL(activeShareState.blobUrl); } catch (_) {}
+        }
+        const blobUrl = URL.createObjectURL(blob);
+        activeShareState = { dataUrl, blobUrl, blob, file, filename, text: shareText };
+
+        if (downloadOnly) {
           try {
-            await navigator.share({ files: [file], title: 'SciVerse Learning Lab', text: shareText });
-            return;
+            const a = document.createElement('a');
+            a.href = dataUrl;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
           } catch (_) {}
+          openShareCardModal(activeShareState, '✅ Card generated! Tap Download PNG or press & hold the image to save.');
+          return;
         }
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 4000);
-        if (!downloadOnly) {
-          window.open('https://wa.me/?text=' + encodeURIComponent(shareText), '_blank');
-        }
+
+        openShareCardModal(activeShareState, '📲 Tap WhatsApp, Share Image, or Download PNG below!');
       }
 
-      document.getElementById('shareQuizWhatsappBtn').addEventListener('click', async () => {
+      document.getElementById('shareQuizWhatsappBtn').addEventListener('click', () => {
         const total = quizData.length || 1;
         const pct = Math.round((score / total) * 100);
         const topicName = quizTopicCustom.value.trim() || quizTopicSelect.value || 'Science';
         const subj = quizSubjectSelect.value.split(' ')[0];
-        const blob = await generateShareCardPng(
+        const txt = 'I just scored ' + score + '/' + total + ' (' + pct + '%) on "' + topicName + '" in SciVerse Learning Lab! 🔥 Streak: ' + (streakData.count || 1) + ' days.';
+        handleCardShareOrSave(
           '🏆 QUIZ SCORECARD',
           'Scored ' + score + ' / ' + total + ' (' + pct + '%)',
           subj + ' · ' + topicName + ' (' + quizClassSelect.value + ')',
@@ -3917,17 +4205,19 @@
             { k: 'Accuracy', v: pct + '%' },
             { k: 'Daily Streak', v: '🔥 ' + (streakData.count || 1) + ' Days' },
             { k: 'Difficulty', v: 'Level ' + quizLevelSlider.value + '/5' }
-          ]
+          ],
+          'sciverse-quiz-scorecard.png',
+          txt,
+          false
         );
-        const txt = 'I just scored ' + score + '/' + total + ' (' + pct + '%) on "' + topicName + '" in SciVerse Learning Lab! 🔥 Streak: ' + (streakData.count || 1) + ' days.';
-        await shareCardToWhatsApp(blob, 'sciverse-quiz-scorecard.png', txt, false);
       });
 
-      document.getElementById('downloadQuizCardBtn').addEventListener('click', async () => {
+      document.getElementById('downloadQuizCardBtn').addEventListener('click', () => {
         const total = quizData.length || 1;
         const pct = Math.round((score / total) * 100);
         const topicName = quizTopicCustom.value.trim() || quizTopicSelect.value || 'Science';
-        const blob = await generateShareCardPng(
+        const txt = 'I just scored ' + score + '/' + total + ' (' + pct + '%) on "' + topicName + '" in SciVerse Learning Lab! 🔥 Streak: ' + (streakData.count || 1) + ' days.';
+        handleCardShareOrSave(
           '🏆 QUIZ SCORECARD',
           'Scored ' + score + ' / ' + total + ' (' + pct + '%)',
           quizSubjectSelect.value.split(' ')[0] + ' · ' + topicName,
@@ -3935,17 +4225,20 @@
             { k: 'Accuracy', v: pct + '%' },
             { k: 'Daily Streak', v: '🔥 ' + (streakData.count || 1) + ' Days' },
             { k: 'Difficulty', v: 'Level ' + quizLevelSlider.value + '/5' }
-          ]
+          ],
+          'sciverse-quiz-scorecard.png',
+          txt,
+          true
         );
-        await shareCardToWhatsApp(blob, 'sciverse-quiz-scorecard.png', '', true);
       });
 
-      document.getElementById('shareSimWhatsappBtn').addEventListener('click', async () => {
+      document.getElementById('shareSimWhatsappBtn').addEventListener('click', () => {
         const v1 = Number(simSlider1.value);
         const v2 = Number(simSlider2.value);
         const m = computeSimMetrics(currentSim, v1, v2);
         const cleanName = currentSim.name.replace(/^\d+\.\s*/, '');
-        const blob = await generateShareCardPng(
+        const txt = 'Check out my "' + cleanName + '" lab result on SciVerse Learning Lab — ' + m.l1 + ': ' + m.v1Text + ', State: ' + m.state + '!';
+        handleCardShareOrSave(
           simMissionDone ? '✅ MISSION COMPLETE' : '🧪 LIVE LAB RESULT',
           cleanName,
           currentSim.l1 + ': ' + v1 + '  |  ' + currentSim.l2 + ': ' + v2,
@@ -3953,10 +4246,11 @@
             { k: m.l1, v: m.v1Text },
             { k: m.l2, v: m.v2Text },
             { k: 'System State', v: m.state }
-          ]
+          ],
+          'sciverse-simulator-result.png',
+          txt,
+          false
         );
-        const txt = 'Check out my "' + cleanName + '" lab result on SciVerse Learning Lab — ' + m.l1 + ': ' + m.v1Text + ', State: ' + m.state + '!';
-        await shareCardToWhatsApp(blob, 'sciverse-simulator-result.png', txt, false);
       });
 
       if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
@@ -3967,7 +4261,8 @@
       renderDailyMystery();
       renderMistakes();
       try {
-        const savedTab = sessionStorage.getItem('sciverse_active_tab');
+        const hashTab = location.hash ? location.hash.replace('#', '') : '';
+        const savedTab = (['topics', 'sim', 'quiz', 'mistakes', 'tutor'].includes(hashTab) ? hashTab : '') || sessionStorage.getItem('sciverse_active_tab') || localStorage.getItem('sciverse_active_tab');
         if (savedTab) switchTab(savedTab);
       } catch (_) {}
       updateCounts();
